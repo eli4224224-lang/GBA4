@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GBA Emulator</title>
+<style>
+  body { font-family: Arial, sans-serif; text-align: center; margin-top: 30px; }
+  canvas { border: 2px solid black; margin-top: 20px; }
+  button { margin: 5px; padding: 10px 20px; font-size: 16px; }
+  #instructions { margin-top: 20px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Game Boy Advance Emulator</h1>
+<p>Upload your own legally owned GBA ROM (.gba) or zipped ROM (.zip) to play!</p>
+<input type="file" id="romInput"/>
+
+<div>
+  <button id="playBtn">Play</button>
+  <button id="pauseBtn">Pause</button>
+  <button id="saveBtn">Save Progress</button>
+  <button id="loadBtn">Load Progress</button>
+  <button id="fullscreenBtn">Fullscreen</button>
+</div>
+
+<canvas id="screen" width="240" height="160"></canvas>
+
+<div id="instructions">
+  <p>Controls: Arrow Keys = D-Pad | Z = A | X = B | Enter = Start | Shift = Select</p>
+</div>
+
+<!-- GBA Emulator JS -->
+<script src="https://cdn.jsdelivr.net/gh/endrift/gbajs/gbajs.js"></script>
+<!-- JSZip for extracting .zip files -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.11.0/jszip.min.js"></script>
+
+<script>
+const canvas = document.getElementById('screen');
+const gba = new GBA(canvas);
+let romBuffer = null;
+
+// Function to load ROM from ArrayBuffer
+function loadROMBuffer(buffer) {
+  romBuffer = new Uint8Array(buffer);
+  gba.loadROM(romBuffer);
+  gba.start();
+}
+
+// Handle file input
+document.getElementById('romInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+
+  // If zip, extract first .gba file
+  if(file.name.endsWith(".zip")){
+    reader.onload = function(event){
+      JSZip.loadAsync(event.target.result).then(zip => {
+        let found = false;
+        zip.forEach((relativePath, zipEntry) => {
+          if(zipEntry.name.endsWith(".gba") && !found){
+            found = true;
+            zipEntry.async("arraybuffer").then(loadROMBuffer);
+          }
+        });
+        if(!found) alert("No .gba file found in zip!");
+      });
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    // Load normal .gba file
+    reader.onload = function(event){
+      loadROMBuffer(event.target.result);
+    };
+    reader.readAsArrayBuffer(file);
+  }
+});
+
+// Play/Pause
+document.getElementById('playBtn').addEventListener('click', () => gba.start());
+document.getElementById('pauseBtn').addEventListener('click', () => gba.stop());
+
+// Save/Load progress using localStorage
+document.getElementById('saveBtn').addEventListener('click', () => {
+  if (!gba) return;
+  const state = gba.saveState();
+  if (state) localStorage.setItem('gbaSave', JSON.stringify(Array.from(state)));
+  alert("Progress saved!");
+});
+
+document.getElementById('loadBtn').addEventListener('click', () => {
+  const state = localStorage.getItem('gbaSave');
+  if (!state || !romBuffer) { alert("No saved progress or ROM not loaded!"); return; }
+  gba.loadROM(romBuffer);
+  gba.loadState(new Uint8Array(JSON.parse(state)));
+  gba.start();
+  alert("Progress loaded!");
+});
+
+// Fullscreen
+document.getElementById('fullscreenBtn').addEventListener('click', () => {
+  if (canvas.requestFullscreen) canvas.requestFullscreen();
+});
+</script>
+</body>
+</html>
